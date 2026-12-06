@@ -1,0 +1,1178 @@
+(() => {
+  "use strict";
+
+  const DATA = window.POEM_DATA;
+  if (!DATA || !Array.isArray(DATA.verses)) {
+    console.error("Data bait tidak ditemukan.");
+    return;
+  }
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  const ICON_PLAY =
+    '<svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  const ICON_PAUSE =
+    '<svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>';
+
+  const STORE = {
+    theme: "urjuzah.theme",
+    size: "urjuzah.size",
+    reciter: "urjuzah.reciter",
+  };
+
+  const readStore = (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const writeStore = (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* penyimpanan tidak tersedia */
+    }
+  };
+
+  /* ----------------------------------------------------------
+     Tema terang / gelap
+     ---------------------------------------------------------- */
+
+  const themeMeta = $('meta[name="theme-color"]');
+  const applyTheme = (theme) => {
+    document.documentElement.dataset.theme = theme;
+    if (themeMeta) themeMeta.content = theme === "dark" ? "#050d0a" : "#efe6d3";
+    writeStore(STORE.theme, theme);
+  };
+  applyTheme(readStore(STORE.theme) || "dark");
+
+  $("#themeToggle").addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+
+  /* ----------------------------------------------------------
+     Ukuran teks Arab
+     ---------------------------------------------------------- */
+
+  let storedSize = parseInt(readStore(STORE.size) || "", 10);
+  if (!Number.isFinite(storedSize)) storedSize = 0;
+  let arSize = storedSize || 0;
+
+  const applySize = (size) => {
+    arSize = Math.max(22, Math.min(46, size));
+    document.documentElement.style.setProperty("--ar-size", arSize + "px");
+    writeStore(STORE.size, String(arSize));
+  };
+  if (arSize) applySize(arSize);
+
+  $("#fontUp").addEventListener("click", () => applySize((arSize || 30) + 2));
+  $("#fontDown").addEventListener("click", () => applySize((arSize || 30) - 2));
+
+  /* ----------------------------------------------------------
+     Data & render daftar bait
+     ---------------------------------------------------------- */
+
+  const verseByN = new Map(DATA.verses.map((v) => [v.n, v]));
+  const cards = new Map();
+  const baitWords = new Map();
+  const searchBlobs = new Map();
+
+  const versesEl = $("#verses");
+  const frag = document.createDocumentFragment();
+
+  const normalize = (value) =>
+    String(value)
+      .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, "")
+      .replace(/[أإآٱ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/[،؛؟.:!()\[\]{}"«»'’‘,]/g, "")
+      .toLowerCase()
+      .trim();
+
+  const appendWords = (parent, words, verse, entries) => {
+    words.forEach((word) => {
+      if (word.pre) parent.appendChild(document.createTextNode(word.pre));
+      const button = make("button", "word", word.t);
+      button.type = "button";
+      button.setAttribute(
+        "aria-label",
+        `Kata ${word.t}${word.g ? ": " + word.g : ""}, bait ${verse.n}`
+      );
+      const index = entries.length;
+      button.addEventListener("click", () => openSheet(verse.n, index));
+      parent.appendChild(button);
+      if (word.post) {
+        parent.appendChild(make("span", "punct", word.post));
+      }
+      parent.appendChild(document.createTextNode(" "));
+      entries.push({ el: button, word, hemi: parent.dataset.hemi });
+    });
+  };
+
+  let actualWordCount = 0;
+
+  for (const verse of DATA.verses) {
+    const li = make("li", "bait");
+    li.id = "bait-" + verse.n;
+    li.dataset.n = String(verse.n);
+
+    const head = make("div", "bait-head");
+    const index = make("div", "bait-index");
+    index.append(
+      make("span", "n", String(verse.n).padStart(2, "0")),
+      make("span", "lbl", "Bait")
+    );
+
+    const play = make("button", "bait-play");
+    play.type = "button";
+    play.dataset.n = String(verse.n);
+    play.setAttribute("aria-label", `Putar bait ${verse.n}`);
+    play.innerHTML = ICON_PLAY + ICON_PAUSE;
+    play.addEventListener("click", () => toggleVerse(verse.n));
+    head.append(index, play);
+
+    const bayt = make("div", "bayt");
+    const first = make("p", "hemistich");
+    first.lang = "ar";
+    first.dir = "rtl";
+    first.dataset.hemi = "first";
+    const second = make("p", "hemistich");
+    second.lang = "ar";
+    second.dir = "rtl";
+    second.dataset.hemi = "second";
+
+    const entries = [];
+    appendWords(first, verse.firstWords, verse, entries);
+    appendWords(second, verse.secondWords, verse, entries);
+    actualWordCount += entries.length;
+
+    bayt.append(first, second);
+
+    const translation = make("p", "translation");
+    const parts = verse.translationParts.length
+      ? verse.translationParts
+      : [verse.translation || "Terjemahan belum tersedia."];
+    parts.forEach((part, i) => {
+      if (i > 0) translation.appendChild(make("span", "tp-sep", "…"));
+      translation.appendChild(make("span", "tp", part));
+    });
+
+    li.append(head, bayt, translation);
+    frag.appendChild(li);
+
+    cards.set(verse.n, li);
+    baitWords.set(verse.n, entries);
+    searchBlobs.set(
+      verse.n,
+      normalize(
+        [
+          verse.first,
+          verse.second,
+          verse.translation,
+          entries.map((e) => e.word.g).join(" "),
+          "#" + verse.n,
+        ].join(" ")
+      )
+    );
+  }
+
+  versesEl.appendChild(frag);
+  $("#wordTotal").textContent = String(actualWordCount);
+
+  /* ----------------------------------------------------------
+     Kredit
+     ---------------------------------------------------------- */
+
+  const creditEl = $("#translationCredit");
+  creditEl.textContent = DATA.translation.credit;
+  if (DATA.translation.sourcePage) {
+    creditEl.appendChild(document.createTextNode(" "));
+    const link = make("a", null, "Sumber terjemahan");
+    link.href = DATA.translation.sourcePage;
+    link.target = "_blank";
+    link.rel = "noopener";
+    creditEl.appendChild(link);
+  }
+
+  const reciterSelect = $("#reciter");
+  const recitations = [...DATA.recitations].sort((a, b) => {
+    if (a.id === DATA.defaultRecitation) return -1;
+    if (b.id === DATA.defaultRecitation) return 1;
+    return 0;
+  });
+
+  const audioCredits = $("#audioCredits");
+  for (const rec of recitations) {
+    const line = make("span", null, rec.name + ": " + (rec.audioCredit || "Rekaman audio") + ". ");
+    if (rec.sourcePage) {
+      const link = make("a", null, "Sumber");
+      link.href = rec.sourcePage;
+      link.target = "_blank";
+      link.rel = "noopener";
+      line.appendChild(link);
+    }
+    audioCredits.appendChild(line);
+  }
+  audioCredits.appendChild(
+    make(
+      "span",
+      null,
+      "Catatan: sebagian rekaman membacakan bait 75 dan 76 secara terbalik; pemutar memetakan setiap bait ke potongan audionya sendiri."
+    )
+  );
+
+  /* ----------------------------------------------------------
+     Pemutar audio
+     ---------------------------------------------------------- */
+
+  const audio = new Audio();
+  audio.preload = "metadata";
+
+  const playerEl = $("#player");
+  const playerToggle = $("#playerToggle");
+  const playerTitle = $("#playerTitle");
+  const playerSub = $("#playerSub");
+  const seek = $("#seek");
+  const timeNow = $("#timeNow");
+  const timeEnd = $("#timeEnd");
+  const playerTrack = $("#playerTrack");
+  const playAllBtn = $("#playAll");
+  const playAllLabel = $("#playAll span");
+
+  const state = {
+    verse: 0,
+    playing: false,
+    loading: false,
+    mode: "all",
+    rec: recitations[0],
+  };
+
+  let savedReciter = readStore(STORE.reciter);
+  const initialRec = recitations.find((r) => r.id === savedReciter) || recitations[0];
+
+  recitations.forEach((rec) => {
+    const option = document.createElement("option");
+    option.value = rec.id;
+    option.textContent = rec.name;
+    reciterSelect.appendChild(option);
+  });
+  reciterSelect.value = initialRec.id;
+  state.rec = initialRec;
+
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  const formatTime = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+    const total = Math.floor(seconds);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ":" + String(s).padStart(2, "0");
+  };
+
+  const verseTime = (n) => state.rec.verses.find((v) => v.n === n);
+
+  let raf = 0;
+  let speakingIndex = -1;
+  let speakingVerse = 0;
+  let advancing = false;
+
+  const stopLoop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  };
+
+  const ensureAudioSource = () => {
+    if (audio.dataset.rec !== state.rec.id) {
+      audio.src = state.rec.file;
+      audio.dataset.rec = state.rec.id;
+      audio.load();
+    }
+  };
+
+  const showPlayer = () => {
+    if (playerEl.hidden) {
+      playerEl.hidden = false;
+      document.body.classList.add("has-player");
+    }
+  };
+
+  const updatePlayerUI = () => {
+    playerEl.classList.toggle("is-playing", state.playing);
+    playerEl.classList.toggle("is-loading", state.loading);
+    playerToggle.setAttribute("aria-label", state.playing ? "Jeda" : "Putar");
+
+    const active = state.playing ? state.verse : 0;
+    for (const [n, card] of cards) {
+      card.classList.toggle("is-playing", n === active);
+    }
+
+    if (state.verse) {
+      playerTitle.textContent = "Bait " + state.verse;
+      const vt = verseTime(state.verse);
+      playerSub.textContent =
+        state.rec.name + (vt ? " · " + formatTime(vt.end - vt.start) : "");
+      timeEnd.textContent = vt ? formatTime(vt.end - vt.start) : "0:00";
+    } else {
+      playerTitle.textContent = "Al-Urjuzah al-Mi'iyyah";
+      playerSub.textContent = state.rec.name;
+    }
+
+    const allPlaying = state.mode === "all" && state.playing;
+    playAllLabel.textContent = allPlaying ? "Jeda" : "Putar semua";
+    playAllBtn.setAttribute("aria-label", allPlaying ? "Jeda pemutaran" : "Putar semua bait");
+  };
+
+  const clearSpeaking = () => {
+    if (speakingIndex >= 0) {
+      const entries = baitWords.get(speakingVerse) || baitWords.get(state.verse);
+      if (entries && entries[speakingIndex]) {
+        entries[speakingIndex].el.classList.remove("is-speaking");
+      }
+    }
+    speakingIndex = -1;
+  };
+
+  const setSpeaking = (index) => {
+    if (index === speakingIndex) return;
+    const entries = baitWords.get(state.verse);
+    if (!entries) return;
+    if (speakingIndex >= 0) {
+      const previous = baitWords.get(speakingVerse);
+      if (previous && previous[speakingIndex]) {
+        previous[speakingIndex].el.classList.remove("is-speaking");
+      }
+    }
+    speakingIndex = index;
+    speakingVerse = state.verse;
+    if (index >= 0 && entries[index]) {
+      entries[index].el.classList.add("is-speaking");
+    }
+  };
+
+  const findSpeakingIndex = (t) => {
+    const vt = verseTime(state.verse);
+    if (!vt) return -1;
+    const verse = verseByN.get(state.verse);
+    if (!verse) return -1;
+    const firstWords = verse.firstWords.length;
+    const firstTimes = vt.firstTimes || [];
+    const secondTimes = vt.secondTimes || [];
+    if (!firstTimes.length && !secondTimes.length) return -1;
+    if (firstTimes.length && firstTimes.length !== firstWords) return -1;
+    if (secondTimes.length && secondTimes.length !== verse.secondWords.length) return -1;
+
+    let index = -1;
+    for (let i = 0; i < firstTimes.length; i++) {
+      const span = firstTimes[i];
+      if (t >= span[0] && t < span[1]) return i;
+      if (t >= span[0]) index = i;
+    }
+    for (let i = 0; i < secondTimes.length; i++) {
+      const span = secondTimes[i];
+      if (t >= span[0] && t < span[1]) return firstWords + i;
+      if (t >= span[0]) index = firstWords + i;
+    }
+    return index;
+  };
+
+  const updateProgress = () => {
+    const vt = verseTime(state.verse);
+    if (!vt) return;
+    const duration = Math.max(0.1, vt.end - vt.start);
+    const elapsed = clamp(audio.currentTime - vt.start, 0, duration);
+    const p = elapsed / duration;
+    seek.value = String(Math.round(p * 1000));
+    seek.style.setProperty("--p", (p * 100).toFixed(2) + "%");
+    playerTrack.style.transform = "scaleX(" + p.toFixed(4) + ")";
+    timeNow.textContent = formatTime(elapsed);
+    timeEnd.textContent = formatTime(duration);
+  };
+
+  const maybeAdvance = () => {
+    const vt = verseTime(state.verse);
+    if (!vt || advancing) return;
+    if (audio.currentTime < vt.end - 0.12) return;
+
+    if (state.mode === "all" && state.verse < DATA.verses.length) {
+      advancing = true;
+      const next = state.verse + 1;
+      audio.pause();
+      playVerse(next, { mode: "all", auto: true });
+      window.setTimeout(() => {
+        advancing = false;
+      }, 600);
+    } else {
+      audio.pause();
+      audio.currentTime = vt.end;
+      updateProgress();
+      setSpeaking(-1);
+      updatePlayerUI();
+    }
+  };
+
+  const loop = () => {
+    if (audio.paused) {
+      raf = 0;
+      return;
+    }
+    updateProgress();
+    setSpeaking(findSpeakingIndex(audio.currentTime));
+    raf = requestAnimationFrame(loop);
+  };
+
+  const startLoop = () => {
+    stopLoop();
+    raf = requestAnimationFrame(loop);
+  };
+
+  const scrollToCard = (n, auto) => {
+    const card = cards.get(n);
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const outOfView = rect.top < 74 || rect.bottom > window.innerHeight - 18;
+    if (auto || outOfView) {
+      window.requestAnimationFrame(() => {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  };
+
+  const playVerse = (n, options = {}) => {
+    const verse = verseByN.get(n);
+    const vt = verseTime(n);
+    if (!verse || !vt) return;
+
+    if (state.verse !== n) clearSpeaking();
+    state.verse = n;
+    state.mode = options.mode || state.mode || "all";
+    state.loading = true;
+    showPlayer();
+    ensureAudioSource();
+    updatePlayerUI();
+
+    const begin = () => {
+      try {
+        audio.currentTime = vt.start + 0.02;
+      } catch {
+        /* metadata belum siap */
+      }
+      const result = audio.play();
+      if (result && typeof result.catch === "function") {
+        result.catch(() => {
+          state.loading = false;
+          state.playing = false;
+          playerSub.textContent = "Audio tidak dapat diputar di perangkat ini";
+          updatePlayerUI();
+        });
+      }
+    };
+
+    if (audio.readyState >= 1) {
+      begin();
+    } else {
+      const onReady = () => {
+        audio.removeEventListener("loadedmetadata", onReady);
+        begin();
+      };
+      audio.addEventListener("loadedmetadata", onReady);
+      audio.load();
+    }
+
+    scrollToCard(n, options.auto);
+  };
+
+  const toggleVerse = (n) => {
+    const vt = verseTime(n);
+    if (!vt) return;
+    if (state.verse === n && !audio.paused) {
+      audio.pause();
+      return;
+    }
+    if (
+      state.verse === n &&
+      audio.paused &&
+      audio.currentTime >= vt.start &&
+      audio.currentTime < vt.end
+    ) {
+      audio.play().catch(() => {});
+      return;
+    }
+    playVerse(n, { mode: "single" });
+  };
+
+  audio.addEventListener("play", () => {
+    state.playing = true;
+    state.loading = false;
+    updatePlayerUI();
+    startLoop();
+  });
+
+  audio.addEventListener("pause", () => {
+    state.playing = false;
+    state.loading = false;
+    stopLoop();
+    clearSpeaking();
+    updatePlayerUI();
+  });
+
+  audio.addEventListener("waiting", () => {
+    state.loading = true;
+    updatePlayerUI();
+  });
+
+  audio.addEventListener("playing", () => {
+    state.loading = false;
+    state.playing = true;
+    updatePlayerUI();
+    startLoop();
+  });
+
+  audio.addEventListener("timeupdate", () => {
+    if (!audio.paused) {
+      updateProgress();
+      maybeAdvance();
+    }
+  });
+
+  audio.addEventListener("error", () => {
+    if (!audio.src) return;
+    state.loading = false;
+    state.playing = false;
+    playerSub.textContent = "Audio tidak tersedia";
+    updatePlayerUI();
+  });
+
+  playerToggle.addEventListener("click", () => {
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    if (!state.verse) {
+      playVerse(1, { mode: "all" });
+      return;
+    }
+    const vt = verseTime(state.verse);
+    if (vt && (audio.currentTime < vt.start || audio.currentTime >= vt.end)) {
+      audio.currentTime = vt.start + 0.02;
+    }
+    audio.play().catch(() => {});
+  });
+
+  $("#prevVerse").addEventListener("click", () => {
+    if (!state.verse) return;
+    playVerse(Math.max(1, state.verse - 1), { mode: state.mode });
+  });
+
+  $("#nextVerse").addEventListener("click", () => {
+    if (!state.verse) return;
+    playVerse(Math.min(DATA.verses.length, state.verse + 1), { mode: state.mode });
+  });
+
+  $("#closePlayer").addEventListener("click", () => {
+    audio.pause();
+    state.playing = false;
+    state.verse = 0;
+    state.loading = false;
+    stopLoop();
+    clearSpeaking();
+    playerEl.hidden = true;
+    document.body.classList.remove("has-player");
+    updatePlayerUI();
+  });
+
+  seek.addEventListener("input", () => {
+    const vt = verseTime(state.verse);
+    if (!vt) return;
+    const p = Number(seek.value) / 1000;
+    audio.currentTime = vt.start + p * (vt.end - vt.start);
+    updateProgress();
+  });
+
+  playAllBtn.addEventListener("click", () => {
+    if (state.playing && state.mode === "all") {
+      audio.pause();
+      return;
+    }
+    const start = state.verse || 1;
+    playVerse(start, { mode: "all" });
+  });
+
+  reciterSelect.addEventListener("change", () => {
+    const rec = recitations.find((r) => r.id === reciterSelect.value);
+    if (!rec) return;
+
+    const wasPlaying = state.playing || state.loading;
+    const vtOld = verseTime(state.verse);
+    let ratio = 0;
+    if (vtOld && Number.isFinite(audio.duration) && audio.duration > 0) {
+      ratio = clamp(
+        (audio.currentTime - vtOld.start) / Math.max(0.1, vtOld.end - vtOld.start),
+        0,
+        1
+      );
+    }
+
+    state.rec = rec;
+    writeStore(STORE.reciter, rec.id);
+    audio.pause();
+    state.playing = false;
+    state.loading = false;
+    clearSpeaking();
+    stopLoop();
+    audio.removeAttribute("src");
+    audio.dataset.rec = "";
+
+    if (playerEl.hidden === false) {
+      ensureAudioSource();
+
+      if (wasPlaying) {
+        const vt = verseTime(state.verse);
+        state.loading = true;
+        const begin = () => {
+          if (vt) {
+            try {
+              audio.currentTime = vt.start + ratio * (vt.end - vt.start);
+            } catch {
+              /* metadata belum siap */
+            }
+          }
+          state.loading = false;
+          const result = audio.play();
+          if (result && typeof result.catch === "function") {
+            result.catch(() => {
+              state.playing = false;
+              updatePlayerUI();
+            });
+          }
+        };
+        if (audio.readyState >= 1) {
+          begin();
+        } else {
+          const onReady = () => {
+            audio.removeEventListener("loadedmetadata", onReady);
+            begin();
+          };
+          audio.addEventListener("loadedmetadata", onReady);
+          audio.load();
+        }
+      } else {
+        updateProgress();
+      }
+    }
+
+    updatePlayerUI();
+  });
+
+  /* ----------------------------------------------------------
+     Pencarian
+     ---------------------------------------------------------- */
+
+  const searchInput = $("#search");
+  const resultEl = $("#result");
+  const emptyEl = $("#empty");
+
+  const runSearch = (raw) => {
+    const query = raw.trim();
+    const nq = normalize(query);
+    const numberQuery = /^\d{1,3}$/.test(query) ? Number(query) : null;
+    let count = 0;
+
+    for (const [n, card] of cards) {
+      let match = !nq;
+      if (nq) {
+        const blob = searchBlobs.get(n) || "";
+        match = blob.includes(nq) || numberQuery === n;
+      }
+      card.hidden = !match;
+      if (match) count++;
+    }
+
+    if (nq) {
+      resultEl.textContent = count
+        ? count + " dari " + DATA.verses.length + " bait"
+        : "Tidak ada hasil";
+    } else {
+      resultEl.textContent = DATA.verses.length + " bait";
+    }
+    emptyEl.hidden = count > 0;
+  };
+
+  let searchTimer = 0;
+  searchInput.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => runSearch(searchInput.value), 90);
+  });
+
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      searchInput.value = "";
+      runSearch("");
+      searchInput.blur();
+    }
+  });
+
+  $("#clearSearch").addEventListener("click", () => {
+    searchInput.value = "";
+    runSearch("");
+    searchInput.focus();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (
+      event.key === "/" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)
+    ) {
+      event.preventDefault();
+      searchInput.focus();
+    }
+    if (event.key === "Escape" && !sheet.hidden) {
+      closeSheet();
+    }
+  });
+
+  /* ----------------------------------------------------------
+     Popup arti per kata
+     ---------------------------------------------------------- */
+
+  const sheet = $("#sheet");
+  const backdrop = $("#backdrop");
+  const sheetKicker = $("#sheetKicker");
+  const sheetWord = $("#sheetWord");
+  const sheetTranslit = $("#sheetTranslit");
+  const sheetMeaning = $("#sheetMeaning");
+  const ctxAr = $("#ctxAr");
+  const ctxId = $("#ctxId");
+  const prevWordBtn = $("#prevWord");
+  const nextWordBtn = $("#nextWord");
+
+  let sheetVerseN = 0;
+  let sheetIndex = 0;
+  let lastFocus = null;
+  let closeTimer = 0;
+
+  const specialTranslit = {
+    الله: "Allah",
+    لله: "lillāh",
+    بالله: "billāh",
+    والله: "wallāh",
+    أبو: "Abu",
+    أبي: "Abi",
+    إبراهيم: "Ibrahim",
+    مكة: "Makkah",
+    المدينة: "Madinah",
+    جبريل: "Jibril",
+    النجاشي: "An-Najasyi",
+  };
+
+  const LETTERS = {
+    ا: "a",
+    أ: "a",
+    إ: "i",
+    آ: "aa",
+    ٱ: "a",
+    ب: "b",
+    ت: "t",
+    ث: "ts",
+    ج: "j",
+    ح: "ḥ",
+    خ: "kh",
+    د: "d",
+    ذ: "dz",
+    ر: "r",
+    ز: "z",
+    س: "s",
+    ش: "sy",
+    ص: "ṣ",
+    ض: "ḍ",
+    ط: "ṭ",
+    ظ: "ẓ",
+    ع: "ʿ",
+    غ: "gh",
+    ف: "f",
+    ق: "q",
+    ك: "k",
+    ل: "l",
+    م: "m",
+    ن: "n",
+    ه: "h",
+    و: "w",
+    ي: "y",
+    ى: "a",
+    ء: "ʾ",
+    ئ: "ʾ",
+    ؤ: "ʾ",
+  };
+
+  const VOWELS = {
+    "َ": "a",
+    "ُ": "u",
+    "ِ": "i",
+    "ً": "an",
+    "ٌ": "un",
+    "ٍ": "in",
+    "ْ": "",
+    "ٰ": "aa",
+  };
+
+  const SUN = "تثدذرزسشصضطظلن";
+
+  const translit = (word) => {
+    if (!word) return "";
+    const bare = word.replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, "");
+    if (specialTranslit[bare]) return specialTranslit[bare];
+
+    let out = "";
+    let i = 0;
+    const skip = new Set();
+
+    // Awalan: (و/ف/ب/ك/ل) + ال
+    const pro = /^([وفبكل])?([َُِ]?)(ا)([َُِ]?)(ل)([ْ]?)/.exec(word);
+    if (pro) {
+      const baseLetter = pro[1];
+      const baseVowel = pro[2];
+      const base = baseLetter
+        ? (LETTERS[baseLetter] || "") + (baseVowel ? VOWELS[baseVowel] : "")
+        : "";
+      let t = pro[0].length;
+      while (t < word.length && /[\u064B-\u0652\u0670]/.test(word[t])) t++;
+      const third = word[t] || "";
+      if (SUN.includes(third)) {
+        out = (base || "a") + (LETTERS[third] || "") + "-";
+        if (word[t + 1] === "ّ") skip.add(t + 1);
+        else if (word[t + 2] === "ّ") skip.add(t + 2);
+      } else {
+        out = base ? base + "l-" : "al-";
+      }
+      i = t;
+    }
+
+    let lastCons = "";
+    let lastVowel = "";
+
+    // Kata yang huruf awalnya tidak berharakat (mis. وبعدُ)
+    if (i === 0 && (word[0] === "و" || word[0] === "ف") && !/[َُِ]/.test(word[1] || "")) {
+      out = word[0] === "و" ? "wa" : "fa";
+      lastVowel = "a";
+      i = 1;
+    }
+
+    while (i < word.length) {
+      const ch = word[i];
+
+      if (skip.has(i)) {
+        i++;
+        continue;
+      }
+
+      if (ch === "ّ") {
+        if (lastVowel) {
+          out = out.slice(0, out.length - lastVowel.length) + lastCons + lastVowel;
+        } else {
+          out += lastCons;
+        }
+        lastVowel = "";
+        i++;
+        continue;
+      }
+      if (ch === "ْ") {
+        i++;
+        continue;
+      }
+      if (VOWELS[ch]) {
+        const vowel = VOWELS[ch];
+        out += vowel;
+        lastVowel = vowel;
+        i++;
+        continue;
+      }
+
+      if (ch === "ا" && word[i - 1] === "ً") {
+        i++;
+        continue;
+      }
+
+      if (ch === "ا" && word[i + 1] === "ً") {
+        i++;
+        continue;
+      }
+
+      if (ch === "ا" && out) {
+        if (out.endsWith("a")) out = out.slice(0, -1) + "ā";
+        else if (!/[aeiouāīū-]$/.test(out)) out += "ā";
+        else out += "a";
+        lastCons = "";
+        lastVowel = "ā";
+        i += "َُِ".includes(word[i + 1] || "") ? 2 : 1;
+        continue;
+      }
+
+      if (ch === "ى" && out.endsWith("a")) {
+        out = out.slice(0, -1) + "ā";
+        lastCons = "";
+        lastVowel = "ā";
+        i++;
+        continue;
+      }
+
+      if (
+        ch === "و" &&
+        (i === word.length - 1 || word[i + 1] === "ا") &&
+        out &&
+        !/[aeiouāīū]$/.test(out)
+      ) {
+        out += "ū";
+        lastCons = "";
+        lastVowel = "ū";
+        i += word[i + 1] === "ا" ? 2 : 1;
+        continue;
+      }
+
+      if (ch === "ي" && i === word.length - 1 && out && !/[aeiouāīū]$/.test(out)) {
+        out += "ī";
+        lastCons = "";
+        lastVowel = "ī";
+        i++;
+        continue;
+      }
+
+      if (ch === "ة") {
+        const next = word[i + 1] || "";
+        if ("ًٌٍَُِ".includes(next)) {
+          out += "t";
+          lastCons = "t";
+          lastVowel = "";
+          i++;
+          continue;
+        }
+        out += "h";
+        lastCons = "h";
+        lastVowel = "";
+        i++;
+        continue;
+      }
+
+      if (ch === "ي" && word[i + 1] === "ّ") {
+        out += "y";
+        lastCons = "y";
+        lastVowel = "";
+        i++;
+        continue;
+      }
+      if (ch === "و" && word[i + 1] === "ّ") {
+        out += "w";
+        lastCons = "w";
+        lastVowel = "";
+        i++;
+        continue;
+      }
+
+      if (ch === "ي" && out.endsWith("i") && !/[َُِ]/.test(word[i + 1] || "")) {
+        out = out.slice(0, -1) + "ī";
+        lastCons = "y";
+        lastVowel = "ī";
+        i++;
+        continue;
+      }
+      if (ch === "و" && out.endsWith("u") && !/[َُِ]/.test(word[i + 1] || "")) {
+        out = out.slice(0, -1) + "ū";
+        lastCons = "w";
+        lastVowel = "ū";
+        i += word[i + 1] === "ا" ? 2 : 1;
+        continue;
+      }
+
+      if (ch === "أ" || ch === "إ" || ch === "آ") {
+        const next = word[i + 1] || "";
+        const vowel =
+          next === "ُ"
+            ? "u"
+            : next === "ِ"
+              ? "i"
+              : next === "َ"
+                ? "a"
+                : ch === "آ"
+                  ? "ā"
+                  : ch === "إ"
+                    ? "i"
+                    : "a";
+        const dropHamza = out === "" || out.endsWith("-");
+        out += (dropHamza ? "" : "ʾ") + vowel;
+        lastCons = "";
+        lastVowel = vowel;
+        i += "َُِ".includes(next) ? 2 : 1;
+        continue;
+      }
+
+      let letter = LETTERS[ch];
+      if (letter) {
+        out += letter;
+        lastCons = letter;
+        lastVowel = "";
+        if ("اأإآٱ".includes(ch) && "َُِ".includes(word[i + 1] || "")) {
+          i += 2;
+          continue;
+        }
+      }
+      i++;
+    }
+
+    return out;
+  };
+
+  const clearActiveWords = () => {
+    for (const card of cards.values()) {
+      for (const entry of baitWords.get(Number(card.dataset.n)) || []) {
+        entry.el.classList.remove("is-active");
+      }
+    }
+  };
+
+  const populateSheet = () => {
+    const verse = verseByN.get(sheetVerseN);
+    const entries = baitWords.get(sheetVerseN);
+    if (!verse || !entries || !entries[sheetIndex]) return;
+
+    const current = entries[sheetIndex];
+    const word = current.word;
+
+    sheetKicker.textContent =
+      "Bait " + sheetVerseN + " · Kata " + (sheetIndex + 1) + " dari " + entries.length;
+    sheetWord.textContent = (word.pre || "") + word.t;
+    sheetTranslit.textContent = translit(word.t);
+    sheetMeaning.textContent = word.g || "Arti belum tersedia.";
+
+    ctxAr.textContent = "";
+    entries.forEach((entry, i) => {
+      if (i > 0 && entries[i - 1].hemi !== entry.hemi) {
+        ctxAr.appendChild(document.createElement("br"));
+      } else if (i > 0) {
+        ctxAr.appendChild(document.createTextNode(" "));
+      }
+      if (entry.word.pre) ctxAr.appendChild(document.createTextNode(entry.word.pre));
+      if (i === sheetIndex) {
+        const mark = document.createElement("mark");
+        mark.textContent = entry.word.t;
+        ctxAr.appendChild(mark);
+      } else {
+        ctxAr.appendChild(document.createTextNode(entry.word.t));
+      }
+      if (entry.word.post) ctxAr.appendChild(document.createTextNode(entry.word.post));
+    });
+
+    ctxId.textContent = verse.translation;
+
+    prevWordBtn.disabled = sheetIndex === 0;
+    nextWordBtn.disabled = sheetIndex === entries.length - 1;
+
+    $$(".word", sheet).forEach((el) => el.classList.remove("is-active"));
+    current.el.classList.add("is-active");
+  };
+
+  const openSheet = (n, index) => {
+    const entries = baitWords.get(n);
+    if (!entries || !entries[index]) return;
+
+    window.clearTimeout(closeTimer);
+    sheetVerseN = n;
+    sheetIndex = index;
+    lastFocus = entries[index].el;
+
+    sheet.hidden = false;
+    backdrop.hidden = false;
+    document.body.classList.add("sheet-open");
+    populateSheet();
+
+    window.requestAnimationFrame(() => {
+      sheet.classList.add("open");
+      backdrop.classList.add("open");
+    });
+
+    $("#sheetClose").focus({ preventScroll: true });
+  };
+
+  const closeSheet = () => {
+    sheet.classList.remove("open");
+    backdrop.classList.remove("open");
+    document.body.classList.remove("sheet-open");
+    clearActiveWords();
+
+    window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(() => {
+      sheet.hidden = true;
+      backdrop.hidden = true;
+    }, 300);
+
+    if (lastFocus && document.contains(lastFocus)) {
+      lastFocus.focus({ preventScroll: true });
+    }
+  };
+
+  const moveSheet = (delta) => {
+    const entries = baitWords.get(sheetVerseN);
+    if (!entries) return;
+    const next = sheetIndex + delta;
+    if (next < 0 || next >= entries.length) return;
+    entries[sheetIndex].el.classList.remove("is-active");
+    sheetIndex = next;
+    populateSheet();
+    entries[sheetIndex].el.classList.add("is-active");
+  };
+
+  $("#sheetClose").addEventListener("click", closeSheet);
+  backdrop.addEventListener("click", closeSheet);
+  prevWordBtn.addEventListener("click", () => moveSheet(-1));
+  nextWordBtn.addEventListener("click", () => moveSheet(1));
+
+  sheet.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = $$("button:not(:disabled), [href], input", sheet).filter(
+      (el) => el.offsetParent !== null
+    );
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  /* ----------------------------------------------------------
+     Mulai
+     ---------------------------------------------------------- */
+
+  runSearch("");
+
+  if (location.hash && /^#bait-\d+$/.test(location.hash)) {
+    const n = Number(location.hash.replace("#bait-", ""));
+    const card = cards.get(n);
+    if (card) {
+      window.requestAnimationFrame(() => {
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  // Muat metadata qari pertama agar pemutaran pertama responsif.
+  ensureAudioSource();
+  updatePlayerUI();
+  playerEl.hidden = true;
+  document.body.classList.remove("has-player");
+})();
