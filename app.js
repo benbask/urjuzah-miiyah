@@ -273,6 +273,12 @@
   const playAllBtn = $("#playAll");
   const playAllLabel = $("#playAll span");
 
+  // Label melayang di atas kata yang sedang dibacakan.
+  const wordTip = make("div", "word-tip");
+  wordTip.hidden = true;
+  wordTip.setAttribute("aria-hidden", "true");
+  document.body.appendChild(wordTip);
+
   const state = {
     verse: null,
     playing: false,
@@ -424,6 +430,48 @@
     playAllBtn.setAttribute("aria-label", allPlaying ? "Jeda pemutaran" : "Putar semua bait");
   };
 
+  let tipEntry = null;
+
+  const hideWordTip = () => {
+    if (!wordTip.hidden) wordTip.hidden = true;
+    tipEntry = null;
+  };
+
+  const updateWordTip = () => {
+    if (!state.playing || speakingIndex < 0) {
+      hideWordTip();
+      return;
+    }
+    const entries = baitWords.get(state.verse);
+    const entry = entries && entries[speakingIndex];
+    if (!entry || !entry.word.g) {
+      hideWordTip();
+      return;
+    }
+    if (entry !== tipEntry) {
+      wordTip.textContent = entry.word.g;
+      tipEntry = entry;
+    }
+    const rect = entry.el.getBoundingClientRect();
+    if (rect.width === 0 || rect.bottom < 0 || rect.top > window.innerHeight) {
+      hideWordTip();
+      return;
+    }
+    wordTip.hidden = false;
+    const gap = 10;
+    const edge = 8;
+    const w = wordTip.offsetWidth;
+    const h = wordTip.offsetHeight;
+    let left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(edge, Math.min(window.innerWidth - w - edge, left));
+    let top = rect.top - h - gap;
+    const below = top < edge;
+    if (below) top = rect.bottom + gap;
+    wordTip.style.transform =
+      "translate(" + Math.round(left) + "px," + Math.round(top) + "px)";
+    wordTip.classList.toggle("is-below", below);
+  };
+
   const clearSpeaking = () => {
     if (speakingIndex >= 0) {
       const entries = baitWords.get(speakingVerse) || baitWords.get(state.verse);
@@ -432,6 +480,7 @@
       }
     }
     speakingIndex = -1;
+    hideWordTip();
   };
 
   const setSpeaking = (index) => {
@@ -554,6 +603,7 @@
     applyFade();
     maybeAdvance();
     setSpeaking(findSpeakingIndex(audio.currentTime));
+    updateWordTip();
     raf = requestAnimationFrame(loop);
   };
 
