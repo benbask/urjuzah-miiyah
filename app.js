@@ -281,6 +281,73 @@
 
   const verseTime = (n) => state.rec.verses.find((v) => v.n === n);
 
+  // Padding batas playback: beri ruang sebelum kata pertama dan sesudah kata
+  // terakhir agar konsonan/vokal di tepi bait tidak terpotong.
+  const PLAY_PAD = {
+    lead: 0.12,
+    tailRatio: 0.85,
+    tailMax: 0.5,
+    tailMin: 0.04,
+    fade: 0.16,
+  };
+
+  // Awal bait berikutnya dihitung menurut urutan waktu, bukan nomor, karena
+  // pada sebagian rekaman urutan bait 75/76 terbalik.
+  let startCache = { id: "", starts: [] };
+
+  const nextVerseStart = (start) => {
+    if (startCache.id !== state.rec.id) {
+      startCache = {
+        id: state.rec.id,
+        starts: state.rec.verses.map((v) => v.start).sort((a, b) => a - b),
+      };
+    }
+    for (const s of startCache.starts) {
+      if (s > start + 0.001) return s;
+    }
+    return Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : state.rec.durationSec || 0;
+  };
+
+  const playRange = (n) => {
+    const vt = verseTime(n);
+    if (!vt) return null;
+    const gap = Math.max(0, nextVerseStart(vt.start) - vt.end);
+    const tail =
+      gap > 0.05
+        ? Math.min(PLAY_PAD.tailMax, gap * PLAY_PAD.tailRatio)
+        : PLAY_PAD.tailMin;
+    return {
+      vt,
+      start: Math.max(0, vt.start - PLAY_PAD.lead),
+      end: vt.end + tail,
+      tail,
+    };
+  };
+
+  const stopsAfterVerse = () =>
+    !(state.mode === "all" && state.verse > 0 && state.verse < DATA.verses.length);
+
+  const applyFade = () => {
+    if (!state.verse) return;
+    // Fade hanya saat pemutaran memang berhenti; pada lanjut otomatis audio
+    // dibiarkan menyambung tanpa turun volume agar tidak terasa terpotong.
+    if (!stopsAfterVerse()) {
+      audio.volume = 1;
+      return;
+    }
+    const range = playRange(state.verse);
+    if (!range) return;
+    const fade = Math.min(PLAY_PAD.fade, range.tail * 0.9);
+    if (fade < 0.02) {
+      audio.volume = 1;
+      return;
+    }
+    const remain = range.end - audio.currentTime;
+    audio.volume = remain < fade ? clamp(remain / fade, 0, 1) : 1;
+  };
+
   let raf = 0;
   let speakingIndex = -1;
   let speakingVerse = 0;
@@ -398,43 +465,6 @@
     timeEnd.textContent = formatTime(duration);
   };
 
-  const maybeAdvance = () => {
-    const vt = verseTime(state.verse);
-    if (!vt || advancing) return;
-    if (audio.currentTime < vt.end - 0.12) return;
-
-    if (state.mode === "all" && state.verse < DATA.verses.length) {
-      advancing = true;
-      const next = state.verse + 1;
-      audio.pause();
-      playVerse(next, { mode: "all", auto: true });
-      window.setTimeout(() => {
-        advancing = false;
-      }, 600);
-    } else {
-      audio.pause();
-      audio.currentTime = vt.end;
-      updateProgress();
-      setSpeaking(-1);
-      updatePlayerUI();
-    }
-  };
-
-  const loop = () => {
-    if (audio.paused) {
-      raf = 0;
-      return;
-    }
-    updateProgress();
-    setSpeaking(findSpeakingIndex(audio.currentTime));
-    raf = requestAnimationFrame(loop);
-  };
-
-  const startLoop = () => {
-    stopLoop();
-    raf = requestAnimationFrame(loop);
-  };
-
   const scrollToCard = (n, auto) => {
     const card = cards.get(n);
     if (!card) return;
@@ -447,10 +477,70 @@
     }
   };
 
+  const advanceTo = (next) => {
+    const range = playRange(next);
+    if (!range) return;
+    clearSpeaking();
+    state.verse = next;
+    state.mode = "all";
+    state.playing = true;
+    state.loading = false;
+    audio.volume = 1;
+    // Lanjutkan audio yang sama bila posisinya sudah dekat; kalau tidak
+    // (mis. bait 75/76 yang urutannya terbalik di rekaman), lompat ke awal bait.
+    if (Math.abs(audio.currentTime - range.start) > 0.6) {
+      try {
+        audio.currentTime = range.start;
+      } catch {
+        /* metadata belum siap */
+      }
+    }
+    scrollToCard(next, true);
+    updatePlayerUI();
+    startLoop();
+  };
+
+  const maybeAdvance = () => {
+    const range = playRange(state.verse);
+    if (!range || advancing) return;
+    if (audio.currentTime < range.end) return;
+
+    if (state.mode === "all" && state.verse < DATA.verses.length) {
+      advancing = true;
+      advanceTo(state.verse + 1);
+      window.setTimeout(() => {
+        advancing = false;
+      }, 700);
+    } else {
+      audio.pause();
+      audio.currentTime = range.end;
+      updateProgress();
+      setSpeaking(-1);
+      updatePlayerUI();
+    }
+  };
+
+  const loop = () => {
+    if (audio.paused) {
+      raf = 0;
+      return;
+    }
+    updateProgress();
+    applyFade();
+    maybeAdvance();
+    setSpeaking(findSpeakingIndex(audio.currentTime));
+    raf = requestAnimationFrame(loop);
+  };
+
+  const startLoop = () => {
+    stopLoop();
+    raf = requestAnimationFrame(loop);
+  };
+
   const playVerse = (n, options = {}) => {
     const verse = verseByN.get(n);
-    const vt = verseTime(n);
-    if (!verse || !vt) return;
+    const range = playRange(n);
+    if (!verse || !range) return;
 
     if (state.verse !== n) clearSpeaking();
     state.verse = n;
@@ -462,10 +552,11 @@
 
     const begin = () => {
       try {
-        audio.currentTime = vt.start + 0.02;
+        audio.currentTime = range.start;
       } catch {
         /* metadata belum siap */
       }
+      audio.volume = 1;
       const result = audio.play();
       if (result && typeof result.catch === "function") {
         result.catch(() => {
@@ -492,8 +583,8 @@
   };
 
   const toggleVerse = (n) => {
-    const vt = verseTime(n);
-    if (!vt) return;
+    const range = playRange(n);
+    if (!range) return;
     if (state.verse === n && !audio.paused) {
       audio.pause();
       return;
@@ -501,9 +592,10 @@
     if (
       state.verse === n &&
       audio.paused &&
-      audio.currentTime >= vt.start &&
-      audio.currentTime < vt.end
+      audio.currentTime >= range.start &&
+      audio.currentTime < range.end - 0.02
     ) {
+      audio.volume = 1;
       audio.play().catch(() => {});
       return;
     }
@@ -520,6 +612,7 @@
   audio.addEventListener("pause", () => {
     state.playing = false;
     state.loading = false;
+    audio.volume = 1;
     stopLoop();
     clearSpeaking();
     updatePlayerUI();
@@ -561,10 +654,11 @@
       playVerse(1, { mode: "all" });
       return;
     }
-    const vt = verseTime(state.verse);
-    if (vt && (audio.currentTime < vt.start || audio.currentTime >= vt.end)) {
-      audio.currentTime = vt.start + 0.02;
+    const range = playRange(state.verse);
+    if (range && (audio.currentTime < range.start || audio.currentTime >= range.end - 0.02)) {
+      audio.currentTime = range.start;
     }
+    audio.volume = 1;
     audio.play().catch(() => {});
   });
 
@@ -580,6 +674,7 @@
 
   $("#closePlayer").addEventListener("click", () => {
     audio.pause();
+    audio.volume = 1;
     state.playing = false;
     state.verse = 0;
     state.loading = false;
@@ -594,6 +689,7 @@
     const vt = verseTime(state.verse);
     if (!vt) return;
     const p = Number(seek.value) / 1000;
+    audio.volume = 1;
     audio.currentTime = vt.start + p * (vt.end - vt.start);
     updateProgress();
   });
@@ -636,16 +732,17 @@
       ensureAudioSource();
 
       if (wasPlaying) {
-        const vt = verseTime(state.verse);
+        const range = playRange(state.verse);
         state.loading = true;
         const begin = () => {
-          if (vt) {
+          if (range) {
             try {
-              audio.currentTime = vt.start + ratio * (vt.end - vt.start);
+              audio.currentTime = range.start + ratio * (range.end - range.start);
             } catch {
               /* metadata belum siap */
             }
           }
+          audio.volume = 1;
           state.loading = false;
           const result = audio.play();
           if (result && typeof result.catch === "function") {
