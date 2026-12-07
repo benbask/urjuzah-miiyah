@@ -82,6 +82,7 @@
      ---------------------------------------------------------- */
 
   const verseByN = new Map(DATA.verses.map((v) => [v.n, v]));
+  const LAST_N = Math.max(...DATA.verses.map((v) => v.n));
   const cards = new Map();
   const baitWords = new Map();
   const searchBlobs = new Map();
@@ -130,33 +131,52 @@
     const index = make("div", "bait-index");
     index.append(
       make("span", "n", String(verse.n).padStart(2, "0")),
-      make("span", "lbl", "Bait")
+      make("span", "lbl", verse.isIntro ? "Pembuka" : "Bait")
     );
 
     const play = make("button", "bait-play");
     play.type = "button";
     play.dataset.n = String(verse.n);
-    play.setAttribute("aria-label", `Putar bait ${verse.n}`);
+    play.setAttribute(
+      "aria-label",
+      verse.isIntro ? "Putar pembuka" : `Putar bait ${verse.n}`
+    );
     play.innerHTML = ICON_PLAY + ICON_PAUSE;
     play.addEventListener("click", () => toggleVerse(verse.n));
     head.append(index, play);
 
     const bayt = make("div", "bayt");
-    const first = make("p", "hemistich");
-    first.lang = "ar";
-    first.dir = "rtl";
-    first.dataset.hemi = "first";
-    const second = make("p", "hemistich");
-    second.lang = "ar";
-    second.dir = "rtl";
-    second.dataset.hemi = "second";
-
     const entries = [];
-    appendWords(first, verse.firstWords, verse, entries);
-    appendWords(second, verse.secondWords, verse, entries);
-    actualWordCount += entries.length;
 
-    bayt.append(first, second);
+    if (verse.isIntro) {
+      bayt.classList.add("bayt-intro");
+      const arLine = (className, text) => {
+        const p = make("p", className, text);
+        p.lang = "ar";
+        p.dir = "rtl";
+        return p;
+      };
+      bayt.append(
+        arLine("intro-bismillah", verse.first),
+        arLine("intro-title", verse.second),
+        arLine("intro-author", verse.authorAr || DATA.author)
+      );
+    } else {
+      const first = make("p", "hemistich");
+      first.lang = "ar";
+      first.dir = "rtl";
+      first.dataset.hemi = "first";
+      const second = make("p", "hemistich");
+      second.lang = "ar";
+      second.dir = "rtl";
+      second.dataset.hemi = "second";
+
+      appendWords(first, verse.firstWords, verse, entries);
+      appendWords(second, verse.secondWords, verse, entries);
+      actualWordCount += entries.length;
+
+      bayt.append(first, second);
+    }
 
     const translation = make("p", "translation");
     const parts = verse.translationParts.length
@@ -168,6 +188,10 @@
     });
 
     li.append(head, bayt, translation);
+    if (verse.isIntro) {
+      li.classList.add("bait-intro");
+      if (verse.note) li.append(make("p", "intro-note", verse.note));
+    }
     frag.appendChild(li);
 
     cards.set(verse.n, li);
@@ -250,7 +274,7 @@
   const playAllLabel = $("#playAll span");
 
   const state = {
-    verse: 0,
+    verse: null,
     playing: false,
     loading: false,
     mode: "all",
@@ -327,10 +351,10 @@
   };
 
   const stopsAfterVerse = () =>
-    !(state.mode === "all" && state.verse > 0 && state.verse < DATA.verses.length);
+    !(state.mode === "all" && state.verse != null && state.verse < LAST_N);
 
   const applyFade = () => {
-    if (!state.verse) return;
+    if (state.verse == null) return;
     // Fade hanya saat pemutaran memang berhenti; pada lanjut otomatis audio
     // dibiarkan menyambung tanpa turun volume agar tidak terasa terpotong.
     if (!stopsAfterVerse()) {
@@ -378,13 +402,14 @@
     playerEl.classList.toggle("is-loading", state.loading);
     playerToggle.setAttribute("aria-label", state.playing ? "Jeda" : "Putar");
 
-    const active = state.playing ? state.verse : 0;
+    const active = state.playing ? state.verse : null;
     for (const [n, card] of cards) {
       card.classList.toggle("is-playing", n === active);
     }
 
-    if (state.verse) {
-      playerTitle.textContent = "Bait " + state.verse;
+    if (state.verse != null) {
+      playerTitle.textContent =
+        state.verse === 0 ? "Bait 0 · Pembuka" : "Bait " + state.verse;
       const vt = verseTime(state.verse);
       playerSub.textContent =
         state.rec.name + (vt ? " · " + formatTime(vt.end - vt.start) : "");
@@ -505,7 +530,7 @@
     if (!range || advancing) return;
     if (audio.currentTime < range.end) return;
 
-    if (state.mode === "all" && state.verse < DATA.verses.length) {
+    if (state.mode === "all" && state.verse < LAST_N) {
       advancing = true;
       advanceTo(state.verse + 1);
       window.setTimeout(() => {
@@ -650,7 +675,7 @@
       audio.pause();
       return;
     }
-    if (!state.verse) {
+    if (state.verse == null) {
       playVerse(1, { mode: "all" });
       return;
     }
@@ -663,20 +688,20 @@
   });
 
   $("#prevVerse").addEventListener("click", () => {
-    if (!state.verse) return;
-    playVerse(Math.max(1, state.verse - 1), { mode: state.mode });
+    if (state.verse == null) return;
+    playVerse(Math.max(0, state.verse - 1), { mode: state.mode });
   });
 
   $("#nextVerse").addEventListener("click", () => {
-    if (!state.verse) return;
-    playVerse(Math.min(DATA.verses.length, state.verse + 1), { mode: state.mode });
+    if (state.verse == null) return;
+    playVerse(Math.min(LAST_N, state.verse + 1), { mode: state.mode });
   });
 
   $("#closePlayer").addEventListener("click", () => {
     audio.pause();
     audio.volume = 1;
     state.playing = false;
-    state.verse = 0;
+    state.verse = null;
     state.loading = false;
     stopLoop();
     clearSpeaking();
@@ -699,7 +724,7 @@
       audio.pause();
       return;
     }
-    const start = state.verse || 1;
+    const start = state.verse != null ? state.verse : 0;
     playVerse(start, { mode: "all" });
   });
 
@@ -795,11 +820,9 @@
     }
 
     if (nq) {
-      resultEl.textContent = count
-        ? count + " dari " + DATA.verses.length + " bait"
-        : "Tidak ada hasil";
+      resultEl.textContent = count ? count + " hasil" : "Tidak ada hasil";
     } else {
-      resultEl.textContent = DATA.verses.length + " bait";
+      resultEl.textContent = DATA.verseCount + " bait · pembuka";
     }
     emptyEl.hidden = count > 0;
   };
