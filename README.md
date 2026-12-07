@@ -8,7 +8,7 @@ Situs statis untuk membaca **Al-Urjuzah al-Mi'iyyah**, syair 100 bait karya Ibn 
 - Pembuka (bait 0) berisi basmalah, judul kitab, dan nama penulis, termasuk audio pembukanya.
 - Setiap kata Arab dapat diketuk untuk melihat arti, transliterasi, dan konteks baitnya.
 - Pencarian berdasarkan nomor bait, teks Arab, terjemahan, atau arti kata.
-- Tiga pilihan qari dengan pemutar audio yang menyorot kata yang sedang dibacakan.
+- Tiga pilihan qari dengan pemutar audio yang menyorot kata yang sedang dibacakan; waktu tiap kata dihitung ulang dari bobot mora dan jeda audio agar lebih pas dengan teks.
 - Tema gelap/terang, pengatur ukuran teks, dan tata letak responsif untuk ponsel.
 
 ## Sumber
