@@ -11,6 +11,7 @@ Situs statis untuk membaca **Al-Urjuzah al-Mi'iyyah**, syair 100 bait karya Ibn 
 - Tiga pilihan qari dengan pemutar audio yang menyorot kata yang sedang dibacakan; waktu tiap kata dihitung ulang dari bobot mora dan jeda audio agar lebih pas dengan teks.
 - Saat audio berjalan, arti kata muncul sebagai label kecil melayang di atas kata yang sedang disorot.
 - Tema gelap/terang, pengatur ukuran teks, dan tata letak responsif untuk ponsel.
+- Indikator hijau jumlah pengunjung yang sedang online (Supabase Realtime Presence) dan counter pengunjung unik per browser.
 
 ## Sumber
 
@@ -22,9 +23,15 @@ Teks, terjemahan, dan rekaman audio bersumber dari [quran.manamart.id](https://q
 index.html          Halaman utama
 styles.css          Gaya, tema, dan tata letak responsif
 app.js              Rendering bait, popup kata, pencarian, dan pemutar audio
+social.js           Status online + counter pengunjung unik (Supabase)
+vendor/             Library Supabase JS untuk browser
 data/poem-data.js   Data 100 bait + pembuka (teks, terjemahan, waktu audio, arti kata)
 audio/              Tiga berkas rekaman MP3
 assets/             Font Amiri Quran dan Noto Naskh (WOFF2)
 ```
 
 Tanpa proses build: cukup buka `index.html` melalui server statis apa pun.
+
+## Statistik pengunjung
+
+Status online memakai channel Realtime Presence `online:quran-poems`; counter pengunjung unik memakai RPC `register_visitor` di Supabase (tabel tidak bisa diakses langsung oleh kunci anon). ID pengunjung bersifat anonim dan disimpan di `localStorage` browser. Migrasi SQL ada di `../supabase/migrations/0001_visitor_counter.sql`.

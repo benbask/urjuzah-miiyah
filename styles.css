@@ -40,6 +40,7 @@
   --gold-bright: #f3d79b;
   --gold-soft: rgba(217, 180, 106, 0.12);
   --emerald: #2f8f73;
+  --online: #3ecf8e;
   --danger: #e58b7c;
   --on-gold: #1a1408;
   --shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
@@ -61,6 +62,7 @@
   --gold-bright: #7a571c;
   --gold-soft: rgba(154, 116, 48, 0.12);
   --emerald: #3f7a63;
+  --online: #1e8e5a;
   --danger: #b34b3c;
   --on-gold: #241a08;
   --shadow: 0 20px 48px rgba(90, 70, 35, 0.14);
@@ -455,6 +457,72 @@ a {
 
 .icon-btn:active {
   transform: scale(0.94);
+}
+
+/* Status online + counter pengunjung */
+
+.live-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.live-stats[hidden],
+.live-item[hidden] {
+  display: none;
+}
+
+.live-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-solid);
+}
+
+.live-item strong {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-item svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.live-online strong {
+  color: var(--online);
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--online);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--online) 55%, transparent);
+  animation: live-pulse 2.2s ease-out infinite;
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--online) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
 }
 
 .font-a {
@@ -1410,6 +1478,17 @@ body.sheet-open {
     width: 100%;
   }
 
+  .live-stats {
+    flex: 1 1 100%;
+    justify-content: center;
+    font-size: 0.74rem;
+  }
+
+  .live-item {
+    height: 26px;
+    padding: 0 9px;
+  }
+
   #playAll span {
     display: none;
   }
@@ -1436,7 +1515,7 @@ body.sheet-open {
 
   .bait {
     padding: 14px 16px 13px;
-    scroll-margin-top: 118px;
+    scroll-margin-top: 148px;
   }
 
   .footer-inner {
