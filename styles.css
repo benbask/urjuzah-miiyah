@@ -1206,6 +1206,7 @@ main {
 }
 
 .sheet {
+  --sheet-drag: 0px;
   position: fixed;
   left: 0;
   right: 0;
@@ -1219,8 +1220,9 @@ main {
   border-radius: 24px 24px 0 0;
   background: var(--panel-solid);
   box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.35);
-  transform: translateY(103%);
+  transform: translateY(calc(103% + var(--sheet-drag)));
   transition: transform 0.32s cubic-bezier(0.22, 0.9, 0.28, 1);
+  will-change: transform;
 }
 
 .sheet[hidden] {
@@ -1232,7 +1234,17 @@ body.sheet-open {
 }
 
 .sheet.open {
-  transform: translateY(0);
+  transform: translateY(var(--sheet-drag));
+}
+
+.sheet.is-dragging {
+  transition: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sheet-backdrop.is-dragging {
+  transition: none;
 }
 
 .sheet-grab {
@@ -1484,13 +1496,13 @@ body.sheet-open {
     border: 1px solid var(--line-strong);
     border-radius: 24px;
     opacity: 0;
-    transform: translate(-50%, -46%) scale(0.98);
+    transform: translate(-50%, calc(-46% + var(--sheet-drag))) scale(0.98);
     transition: transform 0.28s cubic-bezier(0.22, 0.9, 0.28, 1), opacity 0.22s ease;
   }
 
   .sheet.open {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(-50%, calc(-50% + var(--sheet-drag))) scale(1);
   }
 
   .sheet-grab {

@@ -977,6 +977,149 @@
   let lastFocus = null;
   let closeTimer = 0;
 
+  // Geser kartu ke bawah untuk menutup. Offset disimpan di CSS variable
+  // supaya animasi tetap ditangani CSS (termasuk versi desktop yang di tengah).
+  const sheetBody = $(".sheet-body", sheet);
+  const SHEET_DRAG_GUARD = "button, a, input, textarea, select, label";
+
+  let sheetDrag = null;
+  let sheetPointerId = null;
+
+  const resetSheetDrag = () => {
+    sheetDrag = null;
+    sheet.classList.remove("is-dragging");
+    backdrop.classList.remove("is-dragging");
+    sheet.style.removeProperty("--sheet-drag");
+    backdrop.style.removeProperty("opacity");
+  };
+
+  const canStartSheetDrag = (target) => {
+    if (!sheet.classList.contains("open")) return false;
+    if (target && target.closest && target.closest(SHEET_DRAG_GUARD)) {
+      return false;
+    }
+    // Jangan rebut gestur saat isi kartu sedang di-scroll.
+    if (
+      sheetBody &&
+      target &&
+      target.closest(".sheet-body") &&
+      sheetBody.scrollTop > 0
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const beginSheetDrag = (x, y) => {
+    sheetDrag = {
+      startX: x,
+      startY: y,
+      lastT: performance.now(),
+      startT: performance.now(),
+      offset: 0,
+      active: false,
+    };
+  };
+
+  const moveSheetDrag = (x, y, event) => {
+    if (!sheetDrag) return false;
+    const dy = y - sheetDrag.startY;
+    const dx = x - sheetDrag.startX;
+    if (!sheetDrag.active) {
+      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return false;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        sheetDrag = null;
+        return false;
+      }
+      sheetDrag.active = true;
+      sheet.classList.add("is-dragging");
+      backdrop.classList.add("is-dragging");
+    }
+    if (dy <= 0) return true;
+    if (event && event.cancelable) event.preventDefault();
+    sheetDrag.offset = dy;
+    sheetDrag.lastT = performance.now();
+    sheet.style.setProperty("--sheet-drag", dy.toFixed(1) + "px");
+    const height = sheet.offsetHeight || 400;
+    backdrop.style.opacity = String(
+      Math.max(0.12, 1 - dy / (height * 1.5))
+    );
+    return true;
+  };
+
+  const finishSheetDrag = (allowClose) => {
+    const state = sheetDrag;
+    sheetDrag = null;
+    if (!state || !state.active) return;
+    const velocity = state.offset / Math.max(1, state.lastT - state.startT);
+    const threshold = Math.min(
+      120,
+      Math.max(64, (sheet.offsetHeight || 400) * 0.22)
+    );
+    const dismiss =
+      allowClose &&
+      (state.offset > threshold ||
+        (state.offset > 40 && velocity > 0.55));
+    resetSheetDrag();
+    if (dismiss) closeSheet();
+  };
+
+  sheet.addEventListener(
+    "touchstart",
+    (event) => {
+      if (event.touches.length !== 1 || !canStartSheetDrag(event.target)) {
+        return;
+      }
+      const t = event.touches[0];
+      beginSheetDrag(t.clientX, t.clientY);
+    },
+    { passive: true }
+  );
+
+  sheet.addEventListener(
+    "touchmove",
+    (event) => {
+      if (!sheetDrag || event.touches.length !== 1) return;
+      const t = event.touches[0];
+      moveSheetDrag(t.clientX, t.clientY, event);
+    },
+    { passive: false }
+  );
+
+  const endSheetTouch = (event) => {
+    if (!sheetDrag) return;
+    finishSheetDrag(event.type !== "touchcancel");
+  };
+
+  sheet.addEventListener("touchend", endSheetTouch, { passive: true });
+  sheet.addEventListener("touchcancel", endSheetTouch, { passive: true });
+
+  sheet.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch" || event.button !== 0) return;
+    if (!canStartSheetDrag(event.target)) return;
+    sheetPointerId = event.pointerId;
+    beginSheetDrag(event.clientX, event.clientY);
+    try {
+      sheet.setPointerCapture(event.pointerId);
+    } catch {
+      /* pointer capture tidak tersedia */
+    }
+  });
+
+  sheet.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== sheetPointerId || !sheetDrag) return;
+    moveSheetDrag(event.clientX, event.clientY, event);
+  });
+
+  const endSheetPointer = (event) => {
+    if (event.pointerId !== sheetPointerId) return;
+    sheetPointerId = null;
+    finishSheetDrag(event.type !== "pointercancel");
+  };
+
+  sheet.addEventListener("pointerup", endSheetPointer);
+  sheet.addEventListener("pointercancel", endSheetPointer);
+
   const specialTranslit = {
     الله: "Allah",
     لله: "lillāh",
@@ -1300,6 +1443,7 @@
     if (!entries || !entries[index]) return;
 
     window.clearTimeout(closeTimer);
+    resetSheetDrag();
     sheetVerseN = n;
     sheetIndex = index;
     lastFocus = entries[index].el;
@@ -1318,6 +1462,7 @@
   };
 
   const closeSheet = () => {
+    resetSheetDrag();
     sheet.classList.remove("open");
     backdrop.classList.remove("open");
     document.body.classList.remove("sheet-open");
