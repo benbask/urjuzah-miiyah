@@ -287,6 +287,35 @@
     rec: recitations[0],
   };
 
+  // Tahan layar tetap menyala selama audio berjalan (Screen Wake Lock API).
+  let wakeLock = null;
+  const wakeLockSupported = "wakeLock" in navigator;
+
+  const releaseWakeLock = () => {
+    if (!wakeLock) return;
+    const lock = wakeLock;
+    wakeLock = null;
+    lock.release().catch(() => {});
+  };
+
+  const requestWakeLock = () => {
+    if (!wakeLockSupported || document.visibilityState !== "visible") return;
+    if (wakeLock) return;
+    navigator.wakeLock
+      .request("screen")
+      .then((lock) => {
+        if (!state.playing) {
+          lock.release().catch(() => {});
+          return;
+        }
+        wakeLock = lock;
+        lock.addEventListener("release", () => {
+          if (wakeLock === lock) wakeLock = null;
+        });
+      })
+      .catch(() => {});
+  };
+
   let savedReciter = readStore(STORE.reciter);
   const initialRec = recitations.find((r) => r.id === savedReciter) || recitations[0];
 
@@ -681,6 +710,7 @@
   audio.addEventListener("play", () => {
     state.playing = true;
     state.loading = false;
+    requestWakeLock();
     updatePlayerUI();
     startLoop();
   });
@@ -688,11 +718,22 @@
   audio.addEventListener("pause", () => {
     state.playing = false;
     state.loading = false;
+    releaseWakeLock();
     audio.volume = 1;
     stopLoop();
     clearSpeaking();
     updatePlayerUI();
   });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      if (state.playing && !audio.paused) requestWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+  });
+
+  window.addEventListener("pagehide", releaseWakeLock);
 
   audio.addEventListener("waiting", () => {
     state.loading = true;
@@ -750,6 +791,7 @@
 
   $("#closePlayer").addEventListener("click", () => {
     audio.pause();
+    releaseWakeLock();
     audio.volume = 1;
     state.playing = false;
     state.verse = null;
