@@ -317,7 +317,6 @@
     lead: 0.12,
     tailRatio: 0.85,
     tailMax: 0.5,
-    tailMin: 0.04,
     fade: 0.16,
   };
 
@@ -344,10 +343,12 @@
     const vt = verseTime(n);
     if (!vt) return null;
     const gap = Math.max(0, nextVerseStart(vt.start) - vt.end);
+    // Tanpa jeda (bait menyambung langsung), jangan tambah ekor yang masuk ke
+    // awal bait berikutnya.
     const tail =
-      gap > 0.05
+      gap > 0.02
         ? Math.min(PLAY_PAD.tailMax, gap * PLAY_PAD.tailRatio)
-        : PLAY_PAD.tailMin;
+        : 0;
     return {
       vt,
       start: Math.max(0, vt.start - PLAY_PAD.lead),
