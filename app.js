@@ -1513,6 +1513,81 @@
   });
 
   /* ----------------------------------------------------------
+     Tombol About: mengapung di kanan bawah saat halaman digulir
+     ---------------------------------------------------------- */
+
+  const aboutLink = $(".about-link");
+
+  if (aboutLink) {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const FLOAT_AT = 48;
+    let aboutFloating = null;
+    let aboutFrame = 0;
+
+    const aboutLift = () => {
+      if (!playerEl || playerEl.hidden) return 0;
+      return playerEl.getBoundingClientRect().height + 12;
+    };
+
+    const setAboutLift = () => {
+      aboutLink.style.setProperty("--about-lift", aboutLift() + "px");
+    };
+
+    const applyAboutState = (next, animate) => {
+      if (next === aboutFloating) {
+        if (next) setAboutLift();
+        return;
+      }
+
+      const first = aboutLink.getBoundingClientRect();
+      aboutLink.classList.toggle("is-floating", next);
+      aboutFloating = next;
+      setAboutLift();
+
+      if (!animate || reduceMotion.matches) return;
+
+      const last = aboutLink.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      if (!dx && !dy) return;
+
+      aboutLink.animate(
+        [
+          { transform: "translate(" + dx + "px," + dy + "px)" },
+          { transform: "translate(0, 0)" },
+        ],
+        { duration: 340, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" }
+      );
+    };
+
+    const updateAboutLink = () => {
+      aboutFrame = 0;
+      applyAboutState(window.scrollY > FLOAT_AT, true);
+    };
+
+    const queueAboutUpdate = () => {
+      if (!aboutFrame) aboutFrame = window.requestAnimationFrame(updateAboutLink);
+    };
+
+    window.addEventListener("scroll", queueAboutUpdate, { passive: true });
+    window.addEventListener("resize", queueAboutUpdate);
+
+    // Panel pemutar bisa muncul, tertutup, atau berubah tinggi: jaga tombol
+    // tetap berada di atas panel (posisi vertikal dan z-index).
+    if (playerEl) {
+      new MutationObserver(queueAboutUpdate).observe(playerEl, {
+        attributes: true,
+        attributeFilter: ["hidden", "class"],
+      });
+      if ("ResizeObserver" in window) {
+        new ResizeObserver(queueAboutUpdate).observe(playerEl);
+      }
+    }
+
+    applyAboutState(window.scrollY > FLOAT_AT, false);
+  }
+
+  /* ----------------------------------------------------------
      Mulai
      ---------------------------------------------------------- */
 

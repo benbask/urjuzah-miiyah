@@ -976,10 +976,10 @@ main {
 /* ---------- Tombol About di halaman utama ---------- */
 
 .about-link {
-  position: absolute;
+  position: fixed;
   top: clamp(14px, 2.4vw, 22px);
   right: clamp(14px, 2.8vw, 28px);
-  z-index: 2;
+  z-index: 55;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -995,7 +995,31 @@ main {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-decoration: none;
-  transition: color 0.18s, border-color 0.18s, background 0.18s, transform 0.12s;
+  transition: color 0.18s, border-color 0.18s, background 0.18s, box-shadow 0.18s,
+    transform 0.12s;
+}
+
+/* Saat halaman digulir: mengapung di pojok kanan bawah, kaca tanpa warna,
+   di atas panel pemutar (z-index) dan digeser naik agar tidak menutupinya. */
+.about-link.is-floating {
+  top: auto;
+  right: clamp(14px, 2vw, 24px);
+  bottom: calc(16px + var(--about-lift, 0px) + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+  transition: top 0.18s, bottom 0.28s cubic-bezier(0.22, 0.9, 0.28, 1),
+    color 0.18s, border-color 0.18s, background 0.25s, box-shadow 0.18s,
+    transform 0.12s;
+}
+
+:root[data-theme="light"] .about-link.is-floating {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(120, 90, 40, 0.18);
+  box-shadow: 0 8px 24px rgba(90, 70, 35, 0.12);
 }
 
 .about-link svg {
