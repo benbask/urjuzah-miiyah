@@ -973,6 +973,95 @@ main {
   margin: 0 0 16px;
 }
 
+/* ---------- Tentang ---------- */
+
+.about {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 16px 56px;
+}
+
+.about-inner {
+  padding: 26px 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 70%), var(--panel);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+}
+
+.about-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--gold);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.about-eyebrow::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: var(--gold);
+  opacity: 0.7;
+}
+
+.about-title {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: clamp(1.1rem, 0.8vw + 0.95rem, 1.32rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.about-text {
+  max-width: 62ch;
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.75;
+}
+
+.about-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.about-person {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-solid);
+}
+
+.about-role {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.about-name {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.about-note {
+  margin: 2px 0 0;
+  color: var(--gold);
+  font-size: 0.76rem;
+}
+
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -1518,6 +1607,18 @@ body.sheet-open {
     scroll-margin-top: 148px;
   }
 
+  .about {
+    padding: 0 16px 44px;
+  }
+
+  .about-inner {
+    padding: 22px 18px 18px;
+  }
+
+  .about-people {
+    grid-template-columns: 1fr;
+  }
+
   .footer-inner {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -1611,6 +1712,7 @@ body.sheet-open {
 @media print {
   .toolbar,
   .player,
+  .about,
   .site-footer,
   .hero-pattern,
   .hero-hint,
