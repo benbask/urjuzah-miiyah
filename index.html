@@ -20,13 +20,20 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preload" href="assets/amiri-quran.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/noto-naskh.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=12" />
+    <link rel="stylesheet" href="styles.css?v=13" />
   </head>
   <body>
     <a class="skip-link" href="#daftar">Lewati ke daftar bait</a>
 
     <header class="hero">
       <div class="hero-pattern" aria-hidden="true"></div>
+      <a class="about-link" href="about.html" aria-label="Tentang aplikasi">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 7.8h.01" />
+        </svg>
+        <span>About</span>
+      </a>
       <div class="hero-inner">
         <p class="eyebrow"><span></span> Syair sejarah Nabi ﷺ <span></span></p>
         <h1 class="title-ar" lang="ar" dir="rtl">الأرجوزة المئية في ذكر حال أشرف البرية</h1>
@@ -140,22 +147,6 @@
         <button class="btn" id="clearSearch" type="button">Hapus pencarian</button>
       </div>
     </main>
-
-    <section class="about" id="tentang" aria-labelledby="aboutTitle">
-      <div class="about-inner">
-        <p class="about-eyebrow">Tentang</p>
-        <h2 class="about-title" id="aboutTitle">Untuk santri dan orang tua santri</h2>
-        <p class="about-text">
-          Aplikasi ini dibuat untuk membantu santri dan orang tua santri Kuttab&nbsp;al-Fatih
-          dalam mempelajari, menghafal, dan memuroja'ah Al-Urjuzah&nbsp;al-Mi'iyyah.
-        </p>
-        <p class="about-byline">
-          Dibuat dan dipelihara oleh <strong>Isa Abu Asma</strong> dan
-          <strong>Beny Abu Ibrahim</strong> ·
-          <span class="about-note">OTS Kuttab&nbsp;al-Fatih Lampung PA</span>
-        </p>
-      </div>
-    </section>
 
     <footer class="site-footer">
       <div class="footer-inner">
@@ -281,9 +272,9 @@
       </div>
     </section>
 
-    <script src="data/poem-data.js?v=12"></script>
-    <script src="app.js?v=12"></script>
+    <script src="data/poem-data.js?v=13"></script>
+    <script src="app.js?v=13"></script>
     <script src="vendor/supabase.min.js?v=2.119.2" defer></script>
-    <script src="social.js?v=12" defer></script>
+    <script src="social.js?v=13" defer></script>
   </body>
 </html>

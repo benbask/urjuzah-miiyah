@@ -12,7 +12,7 @@ Situs statis untuk membaca **Al-Urjuzah al-Mi'iyyah**, syair 100 bait karya Ibn 
 - Saat audio berjalan, arti kata muncul sebagai label kecil melayang di atas kata yang sedang disorot.
 - Tema gelap/terang, pengatur ukuran teks, dan tata letak responsif untuk ponsel.
 - Indikator hijau jumlah pengunjung yang sedang online (Supabase Realtime Presence) dan counter pengunjung unik per browser.
-- Bagian **Tentang** yang menjelaskan tujuan aplikasi untuk santri dan orang tua santri Kuttab al-Fatih, serta pembuat dan pemeliharanya.
+- Halaman **Tentang** (`about.html`, tombol About di pojok atas) yang menjelaskan tujuan aplikasi untuk santri dan orang tua santri Kuttab al-Fatih, serta tautan X pembuat dan pemeliharanya.
 
 ## Sumber
 
@@ -22,6 +22,7 @@ Teks, terjemahan, dan rekaman audio bersumber dari [quran.manamart.id](https://q
 
 ```
 index.html          Halaman utama
+about.html          Halaman Tentang
 styles.css          Gaya, tema, dan tata letak responsif
 app.js              Rendering bait, popup kata, pencarian, dan pemutar audio
 social.js           Status online + counter pengunjung unik (Supabase)
